@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mouse CAPTCHA</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      margin: 0;
+      background: #f7f7f7;
+    }
+
+    h2 {
+      color: #333;
+      margin-bottom: 20px;
+    }
+
+    #captcha-area {
+      width: 600px;
+      height: 350px;
+      border: 2px solid #333;
+      border-radius: 10px;
+      background: #fff;
+      box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+      margin-bottom: 20px;
+      position: relative;
+    }
+
+    canvas {
+      width: 100%;
+      height: 100%;
+      border-radius: 10px;
+      display: block;
+    }
+
+    .buttons {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    button {
+      padding: 10px 25px;
+      font-size: 16px;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    button#test-bot { background: #ff4d4d; color: white; }
+    button#test-bot:hover { background: #e60000; }
+    button#clear { background: #4CAF50; color: white; }
+    button#clear:hover { background: #45a049; }
+
+    #result {
+      font-size: 18px;
+      font-weight: bold;
+      color: #333;
+      min-height: 24px;
+    }
+  </style>
+</head>
+<body>
+
+<h2>Mouse Movement CAPTCHA</h2>
+
+<div id="captcha-area">
+  <canvas id="captcha-canvas" width="600" height="350"></canvas>
+</div>
+
+<div class="buttons">
+  <button id="test-bot">Test Bot</button>
+  <button id="clear">Clear</button>
+</div>
+
+<div id="result"></div>
+
+<script>
+const canvas = document.getElementById('captcha-canvas');
+const ctx = canvas.getContext('2d');
+const resultDiv = document.getElementById('result');
+let movements = [];
+let startTime = null;
+
+// Draw a point on the canvas
+function drawPoint(x, y, color='blue') {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x, y, 4, 0, Math.PI * 2);
+    ctx.fill();
+}
+
+// Draw a line connecting all points
+function drawLine(movements, color='blue') {
+    if (movements.length < 2) return;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(movements[0].x, movements[0].y);
+    for (let i = 1; i < movements.length; i++) {
+        ctx.lineTo(movements[i].x, movements[i].y);
+    }
+    ctx.stroke();
+}
+
+// Clear canvas
+function clearCanvas() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+}
+
+// Track real mouse movements
+canvas.addEventListener('mouseenter', () => {
+    movements = [];
+    startTime = Date.now();
+    resultDiv.innerHTML = '';
+    clearCanvas();
+});
+
+canvas.addEventListener('mousemove', (e) => {
+    if (!startTime) startTime = Date.now();
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+
+    if (x >= 0 && y >= 0 && x <= rect.width && y <= rect.height) {
+        movements.push({ x, y, t: Date.now() - startTime });
+        clearCanvas();
+        drawLine(movements, 'green'); // human movements in green
+    }
+});
+
+canvas.addEventListener('mouseleave', () => {
+    if (movements.length > 0) sendMovements(movements);
+});
+
+// Send movements to server
+function sendMovements(movements) {
+    fetch("/submit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ movements })
+    })
+    .then(res => res.json())
+    .then(data => {
+        resultDiv.innerHTML = `<strong>Detected as:</strong> ${data.human ? 'Human ✅' : 'Bot ❌'}`;
+    });
+}
+
+// Clear button
+document.getElementById('clear').addEventListener('click', () => {
+    movements = [];
+    startTime = null;
+    resultDiv.innerHTML = '';
+    clearCanvas();
+});
+
+// Test Bot button
+document.getElementById('test-bot').addEventListener('click', () => {
+    movements = [];
+    startTime = Date.now();
+    clearCanvas();
+    const steps = 5;
+    const x_start = 50, y_start = 50;
+    const x_end = 550, y_end = 300;
+
+    for (let i = 0; i < steps; i++) {
+        const t = Date.now() - startTime;
+        const x = x_start + (x_end - x_start) * i / (steps - 1);
+        const y = y_start + (y_end - y_start) * i / (steps - 1);
+        movements.push({ x, y, t });
+    }
+
+    drawLine(movements, 'red'); // bot movements in red
+    sendMovements(movements);
+});
+</script>
+
+</body>
+</html>
